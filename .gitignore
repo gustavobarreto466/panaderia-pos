@@ -1,0 +1,31 @@
+# Dependencias
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+mobile/node_modules/
+
+# Compilados
+backend/dist/
+frontend/dist/
+mobile/.expo/
+*.tsbuildinfo
+
+# Base de datos y respaldos (contienen datos reales del negocio)
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Configuracion local
+.env
+.env.local
+backend/.env
+frontend/.env
+
+# Logs y temporales
+logs/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

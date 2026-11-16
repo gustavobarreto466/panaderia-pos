@@ -1,0 +1,614 @@
+import { useEffect, useState } from 'react';
+import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { useMoneda } from '../context/MonedaContext';
+import { Badge, Modal } from '../components/Modal';
+
+type Menu = 'negocio' | 'usuarios' | 'impresoras' | 'seguridad';
+
+interface UsuarioAdmin {
+  id: number;
+  usuario: string;
+  nombre: string;
+  rol: 'admin' | 'supervisor' | 'cajero';
+  activo: number;
+  tiene_pin: number;
+  ultimo_acceso: string | null;
+}
+
+interface Impresora {
+  id: number;
+  nombre: string;
+  tipo: 'escpos' | 'navegador';
+  direccion_ip: string | null;
+  puerto: number;
+  ancho: '58' | '80';
+  copias: number;
+  activa: number;
+}
+
+const USUARIO_VACIO = {
+  usuario: '',
+  nombre: '',
+  password: '',
+  rol: 'cajero' as UsuarioAdmin['rol'],
+  pin_anulacion: '',
+  activo: 1,
+};
+
+const IMPRESORA_VACIA = {
+  nombre: '',
+  tipo: 'navegador' as Impresora['tipo'],
+  direccion_ip: '',
+  puerto: 9100,
+  ancho: '58' as Impresora['ancho'],
+  copias: 1,
+  activa: 1,
+};
+
+export default function Configuracion() {
+  const { usuario } = useAuth();
+  const { refrescar } = useMoneda();
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [usuarios, setUsuarios] = useState<UsuarioAdmin[]>([]);
+  const [impresoras, setImpresoras] = useState<Impresora[]>([]);
+  const [menu, setMenu] = useState<Menu>('negocio');
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'danger'; texto: string } | null>(null);
+
+  const [pinActual, setPinActual] = useState('');
+  const [pinNuevo, setPinNuevo] = useState('');
+  const [passActual, setPassActual] = useState('');
+  const [passNuevo, setPassNuevo] = useState('');
+
+  const [modalUsuario, setModalUsuario] = useState(false);
+  const [editandoUsuario, setEditandoUsuario] = useState<UsuarioAdmin | null>(null);
+  const [formUsuario, setFormUsuario] = useState({ ...USUARIO_VACIO });
+  const [formImpresora, setFormImpresora] = useState({ ...IMPRESORA_VACIA });
+  const [editandoImpresora, setEditandoImpresora] = useState<Impresora | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  function aviso(texto: string, tipo: 'ok' | 'danger' = 'ok') {
+    setMsg({ tipo, texto });
+    setTimeout(() => setMsg(null), 3500);
+  }
+
+  function errorDe(e: any, porDefecto: string) {
+    return e?.response?.data?.error?.mensaje || porDefecto;
+  }
+
+  async function cargarTodo() {
+    api.get('/moneda/config').then((r) => setConfig(r.data?.data || {}));
+    api.get('/usuarios').then((r) => setUsuarios(r.data?.data || []));
+    api.get('/ventas/impresoras/lista').then((r) => setImpresoras(r.data?.data || []));
+  }
+
+  useEffect(() => {
+    cargarTodo();
+  }, []);
+
+  async function guardarConfig(clave: string, valor: string) {
+    const anterior = config[clave];
+    setConfig((prev) => ({ ...prev, [clave]: valor }));
+    try {
+      await api.put('/moneda/config', { clave, valor });
+      aviso(`Guardado: ${clave}`);
+      if (clave === 'PRECIOS_INCLUYEN_IVA' || clave === 'TICKET_ANCHO') await refrescar();
+    } catch (e: any) {
+      setConfig((prev) => ({ ...prev, [clave]: anterior }));
+      aviso(errorDe(e, 'No se pudo guardar el parametro'), 'danger');
+    }
+  }
+
+  async function guardarPin() {
+    try {
+      await api.post('/auth/pin', { pin_actual: pinActual || undefined, pin_nuevo: pinNuevo });
+      aviso('PIN de anulacion actualizado');
+      setPinActual('');
+      setPinNuevo('');
+    } catch (e: any) {
+      aviso(errorDe(e, 'Error al cambiar el PIN'), 'danger');
+    }
+  }
+
+  async function cambiarPassword() {
+    try {
+      await api.post('/auth/cambiar-password', { password_actual: passActual, password_nuevo: passNuevo });
+      aviso('Contrasena actualizada');
+      setPassActual('');
+      setPassNuevo('');
+    } catch (e: any) {
+      aviso(errorDe(e, 'Error al cambiar la contrasena'), 'danger');
+    }
+  }
+
+  /* ---------------- Usuarios ---------------- */
+
+  function abrirNuevoUsuario() {
+    setEditandoUsuario(null);
+    setFormUsuario({ ...USUARIO_VACIO });
+    setModalUsuario(true);
+  }
+
+  function abrirEditarUsuario(u: UsuarioAdmin) {
+    setEditandoUsuario(u);
+    setFormUsuario({
+      usuario: u.usuario,
+      nombre: u.nombre,
+      password: '',
+      rol: u.rol,
+      pin_anulacion: '',
+      activo: u.activo,
+    });
+    setModalUsuario(true);
+  }
+
+  async function guardarUsuario() {
+    setGuardando(true);
+    try {
+      if (editandoUsuario) {
+        await api.put(`/usuarios/${editandoUsuario.id}`, {
+          nombre: formUsuario.nombre,
+          rol: formUsuario.rol,
+          activo: formUsuario.activo,
+          password: formUsuario.password || undefined,
+          pin_anulacion: formUsuario.pin_anulacion || undefined,
+        });
+        aviso('Usuario actualizado');
+      } else {
+        await api.post('/usuarios', {
+          usuario: formUsuario.usuario,
+          nombre: formUsuario.nombre,
+          password: formUsuario.password,
+          rol: formUsuario.rol,
+          pin_anulacion: formUsuario.pin_anulacion || undefined,
+          activo: formUsuario.activo,
+        });
+        aviso('Usuario creado');
+      }
+      setModalUsuario(false);
+      await cargarTodo();
+    } catch (e: any) {
+      aviso(errorDe(e, 'No se pudo guardar el usuario'), 'danger');
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function desactivarUsuario(u: UsuarioAdmin) {
+    if (!confirm(`Desactivar al usuario "${u.usuario}"? No podra iniciar sesion.`)) return;
+    try {
+      await api.delete(`/usuarios/${u.id}`);
+      aviso('Usuario desactivado');
+      await cargarTodo();
+    } catch (e: any) {
+      aviso(errorDe(e, 'No se pudo desactivar el usuario'), 'danger');
+    }
+  }
+
+  /* ---------------- Impresoras ---------------- */
+
+  function abrirNuevaImpresora() {
+    setEditandoImpresora(null);
+    setFormImpresora({ ...IMPRESORA_VACIA });
+  }
+
+  function editarImpresora(i: Impresora) {
+    setEditandoImpresora(i);
+    setFormImpresora({
+      nombre: i.nombre,
+      tipo: i.tipo,
+      direccion_ip: i.direccion_ip || '',
+      puerto: i.puerto,
+      ancho: i.ancho,
+      copias: i.copias,
+      activa: i.activa,
+    });
+  }
+
+  async function guardarImpresora() {
+    if (!formImpresora.nombre.trim()) return aviso('Indique un nombre para la impresora', 'danger');
+    if (formImpresora.tipo === 'escpos' && !formImpresora.direccion_ip.trim()) {
+      return aviso('Indique la IP de la impresora de red', 'danger');
+    }
+    setGuardando(true);
+    try {
+      const cuerpo = {
+        ...formImpresora,
+        direccion_ip: formImpresora.direccion_ip.trim() || null,
+      };
+      if (editandoImpresora) {
+        await api.put(`/ventas/impresoras/${editandoImpresora.id}`, cuerpo);
+        aviso('Impresora actualizada');
+      } else {
+        await api.post('/ventas/impresoras', cuerpo);
+        aviso('Impresora agregada');
+      }
+      setFormImpresora({ ...IMPRESORA_VACIA });
+      setEditandoImpresora(null);
+      await cargarTodo();
+    } catch (e: any) {
+      aviso(errorDe(e, 'No se pudo guardar la impresora'), 'danger');
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function probarImpresora() {
+    if (!formImpresora.direccion_ip.trim()) return aviso('Indique la IP de la impresora', 'danger');
+    try {
+      const r = await api.post('/ventas/impresoras/probar', {
+        direccion_ip: formImpresora.direccion_ip.trim(),
+        puerto: formImpresora.puerto,
+      });
+      aviso(r.data?.data?.mensaje || 'Prueba enviada a la impresora');
+    } catch (e: any) {
+      aviso(errorDe(e, 'No se pudo conectar con la impresora'), 'danger');
+    }
+  }
+
+  async function eliminarImpresora(i: Impresora) {
+    if (!confirm(`Eliminar la impresora "${i.nombre}"?`)) return;
+    try {
+      await api.delete(`/ventas/impresoras/${i.id}`);
+      aviso('Impresora eliminada');
+      await cargarTodo();
+    } catch (e: any) {
+      aviso(errorDe(e, 'No se pudo eliminar la impresora'), 'danger');
+    }
+  }
+
+  const campo = (clave: string, label: string, tipo = 'text', ayuda?: string) => (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type={tipo}
+        value={config[clave] ?? ''}
+        onChange={(e) => setConfig({ ...config, [clave]: e.target.value })}
+        onBlur={(e) => guardarConfig(clave, e.target.value)}
+      />
+      {ayuda && <span className="hint">{ayuda}</span>}
+    </label>
+  );
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <h1>Configuracion</h1>
+          <p>Parametros del negocio, usuarios, impresoras y seguridad</p>
+        </div>
+        {msg && <Badge tipo={msg.tipo}>{msg.texto}</Badge>}
+      </header>
+
+      <div className="toolbar">
+        {(
+          [
+            ['negocio', 'NEGOCIO Y TICKET'],
+            ['usuarios', 'USUARIOS'],
+            ['impresoras', 'IMPRESORAS'],
+            ['seguridad', 'SEGURIDAD'],
+          ] as [Menu, string][]
+        ).map(([k, label]) => (
+          <button key={k} className={`btn ${menu === k ? 'primary' : ''}`} onClick={() => setMenu(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {menu === 'negocio' && (
+        <div className="card" style={{ padding: 24 }}>
+          <h2 style={{ marginTop: 0 }}>Datos del negocio (aparecen en el ticket)</h2>
+          <div className="form-grid">
+            {campo('NEGOCIO_NOMBRE', 'Nombre del negocio')}
+            {campo('NEGOCIO_RIF', 'RIF')}
+            {campo('NEGOCIO_DIRECCION', 'Direccion')}
+            {campo('NEGOCIO_TELEFONO', 'Telefono')}
+            {campo('TICKET_PIE', 'Mensaje al pie del ticket')}
+            <label className="field">
+              <span>Ancho de impresora</span>
+              <select value={config['TICKET_ANCHO'] ?? '58'} onChange={(e) => guardarConfig('TICKET_ANCHO', e.target.value)}>
+                <option value="58">58 mm (recomendado)</option>
+                <option value="80">80 mm</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Mostrar IVA en el ticket</span>
+              <select value={config['TICKET_MOSTRAR_IVA'] ?? '1'} onChange={(e) => guardarConfig('TICKET_MOSTRAR_IVA', e.target.value)}>
+                <option value="1">Si</option>
+                <option value="0">No</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Los precios incluyen IVA</span>
+              <select value={config['PRECIOS_INCLUYEN_IVA'] ?? '1'} onChange={(e) => guardarConfig('PRECIOS_INCLUYEN_IVA', e.target.value)}>
+                <option value="1">Si (precio final al publico)</option>
+                <option value="0">No (el IVA se suma al cobrar)</option>
+              </select>
+              <span className="hint">
+                Si cambia esta opcion, el total a cobrar cambia de inmediato. En las cajas abiertas recargue
+                con Ctrl+F5 antes de vender.
+              </span>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {menu === 'usuarios' && (
+        <div className="card">
+          <div className="card-header">
+            <h2>USUARIOS DEL SISTEMA</h2>
+            <button className="btn primary small" onClick={abrirNuevoUsuario}>NUEVO USUARIO</button>
+          </div>
+          <div className="table-wrap">
+            <table className="table compact">
+              <thead>
+                <tr>
+                  <th>USUARIO</th>
+                  <th>NOMBRE</th>
+                  <th>ROL</th>
+                  <th>PIN ANULACION</th>
+                  <th>ULTIMO ACCESO</th>
+                  <th>ESTADO</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {usuarios.map((u) => (
+                  <tr key={u.id}>
+                    <td>{u.usuario}</td>
+                    <td>{u.nombre}</td>
+                    <td>{u.rol.toUpperCase()}</td>
+                    <td>{u.tiene_pin ? 'Configurado' : 'Sin PIN'}</td>
+                    <td>{u.ultimo_acceso?.slice(0, 16).replace('T', ' ') || '-'}</td>
+                    <td>
+                      <Badge tipo={u.activo ? 'ok' : 'danger'}>{u.activo ? 'ACTIVO' : 'INACTIVO'}</Badge>
+                    </td>
+                    <td>
+                      <div className="acciones">
+                        <button className="btn small" onClick={() => abrirEditarUsuario(u)}>EDITAR</button>
+                        {u.activo === 1 && u.id !== usuario?.id && (
+                          <button className="btn small danger" onClick={() => desactivarUsuario(u)}>DESACTIVAR</button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {usuarios.length === 0 && (
+                  <tr><td colSpan={7} className="empty">Sin usuarios registrados</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ padding: '14px 22px', color: 'var(--text-sub)' }}>
+            Roles: <strong>admin</strong> (todo, incluido dashboard y reportes), <strong>supervisor</strong>{' '}
+            (catalogo e inventario) y <strong>cajero</strong> (solo punto de venta y caja).
+          </div>
+        </div>
+      )}
+
+      {menu === 'impresoras' && (
+        <div className="grid two">
+          <div className="card" style={{ padding: 24 }}>
+            <h2 style={{ marginTop: 0 }}>{editandoImpresora ? 'Editar impresora' : 'Agregar impresora'}</h2>
+            <p style={{ color: 'var(--text-sub)' }}>
+              <strong>Navegador</strong>: imprime el ticket HTML (58 u 80 mm) desde Windows.
+              <br />
+              <strong>Red (ESC/POS)</strong>: el servidor envia los bytes por TCP al puerto 9100.
+            </p>
+            <div className="form-grid">
+              <label className="field">
+                <span>Nombre</span>
+                <input
+                  value={formImpresora.nombre}
+                  onChange={(e) => setFormImpresora({ ...formImpresora, nombre: e.target.value })}
+                  placeholder="Caja 1"
+                />
+              </label>
+              <label className="field">
+                <span>Tipo</span>
+                <select
+                  value={formImpresora.tipo}
+                  onChange={(e) => setFormImpresora({ ...formImpresora, tipo: e.target.value as Impresora['tipo'] })}
+                >
+                  <option value="navegador">Navegador (Windows)</option>
+                  <option value="escpos">Red ESC/POS</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>IP de la impresora</span>
+                <input
+                  value={formImpresora.direccion_ip}
+                  onChange={(e) => setFormImpresora({ ...formImpresora, direccion_ip: e.target.value })}
+                  placeholder="192.168.1.50"
+                  disabled={formImpresora.tipo === 'navegador'}
+                />
+              </label>
+              <label className="field">
+                <span>Puerto</span>
+                <input
+                  type="number"
+                  value={formImpresora.puerto}
+                  onChange={(e) => setFormImpresora({ ...formImpresora, puerto: Number(e.target.value) })}
+                  disabled={formImpresora.tipo === 'navegador'}
+                />
+              </label>
+              <label className="field">
+                <span>Ancho</span>
+                <select
+                  value={formImpresora.ancho}
+                  onChange={(e) => setFormImpresora({ ...formImpresora, ancho: e.target.value as Impresora['ancho'] })}
+                >
+                  <option value="58">58 mm</option>
+                  <option value="80">80 mm</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Copias</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={formImpresora.copias}
+                  onChange={(e) => setFormImpresora({ ...formImpresora, copias: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+            <div style={{ display: 'flex', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+              <button className="btn primary" onClick={guardarImpresora} disabled={guardando}>
+                {editandoImpresora ? 'GUARDAR CAMBIOS' : 'AGREGAR'}
+              </button>
+              {formImpresora.tipo === 'escpos' && (
+                <button className="btn" onClick={probarImpresora}>PROBAR IMPRESORA</button>
+              )}
+              {editandoImpresora && (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setEditandoImpresora(null);
+                    setFormImpresora({ ...IMPRESORA_VACIA });
+                  }}
+                >
+                  CANCELAR
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header"><h2>IMPRESORAS CONFIGURADAS</h2></div>
+            <table className="table compact">
+              <thead><tr><th>NOMBRE</th><th>IP</th><th>PUERTO</th><th>ANCHO</th><th>ACTIVA</th><th></th></tr></thead>
+              <tbody>
+                {impresoras.map((i) => (
+                  <tr key={i.id}>
+                    <td>{i.nombre}</td>
+                    <td>{i.direccion_ip || 'Navegador'}</td>
+                    <td>{i.direccion_ip ? i.puerto : '-'}</td>
+                    <td>{i.ancho} mm</td>
+                    <td>{i.activa ? 'Si' : 'No'}</td>
+                    <td>
+                      <div className="acciones">
+                        <button className="btn small" onClick={() => editarImpresora(i)}>EDITAR</button>
+                        <button className="btn small danger" onClick={() => eliminarImpresora(i)}>ELIMINAR</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {impresoras.length === 0 && (
+                  <tr><td colSpan={6} className="empty">Sin impresoras registradas</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {menu === 'seguridad' && (
+        <div className="grid two">
+          <div className="card" style={{ padding: 24 }}>
+            <h2 style={{ marginTop: 0 }}>PIN de anulacion</h2>
+            <p style={{ color: 'var(--text-sub)' }}>Necesario para anular ventas. Solo el administrador lo usa.</p>
+            <div className="form-grid">
+              <label className="field full">
+                <span>PIN actual (si ya existe)</span>
+                <input type="password" value={pinActual} onChange={(e) => setPinActual(e.target.value)} />
+              </label>
+              <label className="field full">
+                <span>PIN nuevo (4-12 digitos)</span>
+                <input type="password" value={pinNuevo} onChange={(e) => setPinNuevo(e.target.value)} />
+              </label>
+            </div>
+            <button className="btn primary" style={{ marginTop: 16 }} onClick={guardarPin}>GUARDAR PIN</button>
+          </div>
+
+          <div className="card" style={{ padding: 24 }}>
+            <h2 style={{ marginTop: 0 }}>Cambiar contrasena</h2>
+            <p style={{ color: 'var(--text-sub)' }}>Usuario actual: {usuario?.usuario}</p>
+            <div className="form-grid">
+              <label className="field full">
+                <span>Contrasena actual</span>
+                <input type="password" value={passActual} onChange={(e) => setPassActual(e.target.value)} />
+              </label>
+              <label className="field full">
+                <span>Contrasena nueva</span>
+                <input type="password" value={passNuevo} onChange={(e) => setPassNuevo(e.target.value)} />
+              </label>
+            </div>
+            <button className="btn primary" style={{ marginTop: 16 }} onClick={cambiarPassword}>CAMBIAR CONTRASENA</button>
+          </div>
+        </div>
+      )}
+
+      <Modal
+        open={modalUsuario}
+        title={editandoUsuario ? `Editar usuario: ${editandoUsuario.usuario}` : 'Nuevo usuario'}
+        onClose={() => setModalUsuario(false)}
+      >
+        <div className="form-grid">
+          {!editandoUsuario && (
+            <label className="field">
+              <span>Usuario (login)</span>
+              <input
+                value={formUsuario.usuario}
+                onChange={(e) => setFormUsuario({ ...formUsuario, usuario: e.target.value })}
+                placeholder="cajero3"
+              />
+            </label>
+          )}
+          <label className="field">
+            <span>Nombre y apellido</span>
+            <input
+              value={formUsuario.nombre}
+              onChange={(e) => setFormUsuario({ ...formUsuario, nombre: e.target.value })}
+              placeholder="Maria Perez"
+            />
+          </label>
+          <label className="field">
+            <span>Rol</span>
+            <select
+              value={formUsuario.rol}
+              onChange={(e) => setFormUsuario({ ...formUsuario, rol: e.target.value as UsuarioAdmin['rol'] })}
+            >
+              <option value="cajero">Cajero</option>
+              <option value="supervisor">Supervisor</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>{editandoUsuario ? 'Nueva contrasena (opcional)' : 'Contrasena'}</span>
+            <input
+              type="password"
+              value={formUsuario.password}
+              onChange={(e) => setFormUsuario({ ...formUsuario, password: e.target.value })}
+            />
+          </label>
+          <label className="field">
+            <span>PIN de anulacion (opcional)</span>
+            <input
+              type="password"
+              value={formUsuario.pin_anulacion}
+              onChange={(e) => setFormUsuario({ ...formUsuario, pin_anulacion: e.target.value })}
+              placeholder="4 a 12 digitos"
+            />
+          </label>
+          <label className="field">
+            <span>Estado</span>
+            <select
+              value={formUsuario.activo}
+              onChange={(e) => setFormUsuario({ ...formUsuario, activo: Number(e.target.value) })}
+            >
+              <option value={1}>Activo</option>
+              <option value={0}>Inactivo</option>
+            </select>
+          </label>
+        </div>
+        <div style={{ display: 'flex', gap: 10, marginTop: 20, justifyContent: 'flex-end' }}>
+          <button className="btn" onClick={() => setModalUsuario(false)}>CANCELAR</button>
+          <button className="btn primary" onClick={guardarUsuario} disabled={guardando}>
+            {guardando ? 'GUARDANDO...' : 'GUARDAR'}
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

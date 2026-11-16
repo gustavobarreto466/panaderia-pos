@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "Panaderia POS",
+    "slug": "panaderia-pos",
+    "version": "1.0.0",
+    "orientation": "landscape",
+    "userInterfaceStyle": "dark",
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.panaderia.pos",
+      "permissions": ["INTERNET"]
+    },
+    "extra": {
+      "apiUrl": "http://192.168.1.10:4000/api"
+    }
+  }
+}

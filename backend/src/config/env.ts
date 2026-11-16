@@ -1,0 +1,52 @@
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
+
+/** Lee un valor numerico del entorno con valor por defecto. */
+function num(clave: string, porDefecto: number): number {
+  const v = process.env[clave];
+  const n = v ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : porDefecto;
+}
+
+export const env = {
+  /** Puerto HTTP del servidor (accesible desde la LAN). */
+  puerto: num('PORT', 4000),
+  /** Interfaz de escucha: 0.0.0.0 = accesible por todos los equipos de la red. */
+  host: process.env.HOST || '0.0.0.0',
+
+  /** Ruta del archivo SQLite. Debe vivir en el SERVIDOR. */
+  dbPath: process.env.DB_PATH
+    ? path.resolve(process.env.DB_PATH)
+    : path.resolve(process.cwd(), 'data', 'panaderia.db'),
+
+  /** Secreto para firmar los tokens JWT de sesion. */
+  jwtSecret: process.env.JWT_SECRET || 'CAMBIAR-ESTE-SECRETO-EN-LAN',
+  jwtExpires: process.env.JWT_EXPIRES || '12h',
+
+  /** Monedas del sistema. */
+  monedaBase: process.env.MONEDA_BASE || 'USD',
+  monedaCobro: process.env.MONEDA_COBRO || 'VES',
+  tasaCambioInicial: num('TASA_CAMBIO_INICIAL', 36.5),
+
+  /** Directorio del build del frontend (se sirve estatico en modo produccion). */
+  frontendDist: process.env.FRONTEND_DIST
+    ? path.resolve(process.env.FRONTEND_DIST)
+    : path.resolve(process.cwd(), '..', 'frontend', 'dist'),
+
+  /** Directorio donde se guardan los SQL del esquema. */
+  schemaDir: process.env.SCHEMA_DIR
+    ? path.resolve(process.env.SCHEMA_DIR)
+    : path.resolve(process.cwd(), '..', 'database'),
+
+  /** Zona horaria usada para los reportes diarios. */
+  timezone: process.env.TZ_APP || 'America/Caracas',
+
+  /** Puerto por defecto de las impresoras termicas ESC/POS en red. */
+  printerPort: num('PRINTER_PORT', 9100),
+
+  nivelLog: process.env.LOG_LEVEL || 'info',
+};
+
+export type Env = typeof env;
