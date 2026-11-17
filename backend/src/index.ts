@@ -3,6 +3,7 @@ import { crearApp, inicializar } from './app';
 import { env } from './config/env';
 import { cerrarDb } from './db/database';
 import { estadoMoneda } from './modules/moneda/moneda.service';
+import { iniciarRespaldoAutomatico } from './modules/respaldos/respaldos.service';
 
 /**
  * PUNTO DE ENTRADA DEL SERVIDOR (PC SERVIDOR de la LAN).
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
   console.log('');
 
   inicializar();
+  iniciarRespaldoAutomatico();
 
   const app = crearApp();
   const moneda = estadoMoneda();

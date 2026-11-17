@@ -270,6 +270,11 @@ powershell.exe -ExecutionPolicy Bypass -File C:\panaderia-pos\respaldar-base.ps1
 
 Copia la carpeta de respaldos a un disco externo o a la nube al menos una vez por semana.
 
+También puede hacerse desde el sistema: **Configuración → RESPALDOS** (solo admin).
+Botón **RESPALDAR AHORA**, lista con fecha y tamaño, descarga y respaldo automático
+diario (por defecto 21:00). Ajustable en `backend\.env` con `BACKUP_DIR`,
+`BACKUP_RETENCION`, `BACKUP_AUTO` y `BACKUP_HORA`.
+
 ---
 
 ## 4. Si otra PC será el servidor y la caja 1

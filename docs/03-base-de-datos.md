@@ -134,6 +134,30 @@ Get-ChildItem $destino\panaderia-*.db | Sort-Object LastWriteTime -Descending |
 
 3. Copie la carpeta de respaldos a un disco externo o a la nube una vez por semana.
 
+### Desde el panel del sistema (solo administrador)
+
+En **Configuración → RESPALDOS**:
+
+- **RESPALDAR AHORA** crea una copia en caliente, sin detener las cajas.
+- La lista muestra fecha, tamaño y el estado del último respaldo.
+- **DESCARGAR** baja el archivo `.db` al equipo desde donde se esté usando el sistema.
+- El respaldo automático es diario mientras el servidor esté encendido. Si el equipo
+  estaba apagado a la hora programada, se crea al arrancar (revisión al minuto).
+- Se conservan los últimos `BACKUP_RETENCION` archivos (30 por defecto) y los más
+  viejos se borran automáticamente.
+
+Variables en `backend\.env`:
+
+```ini
+BACKUP_DIR=C:\respaldos        # carpeta de los respaldos
+BACKUP_RETENCION=30            # cuántos se conservan
+BACKUP_AUTO=1                  # 1 = respaldo diario, 0 = desactivado
+BACKUP_HORA=21:00              # hora local (formato 24 h)
+```
+
+La restauración **no** se automatiza: se hace manualmente con el servidor detenido
+(ver abajo) para no borrar datos reales por error.
+
 ### Restaurar
 
 ```powershell

@@ -46,6 +46,22 @@ export const env = {
   /** Puerto por defecto de las impresoras termicas ESC/POS en red. */
   printerPort: num('PRINTER_PORT', 9100),
 
+  /**
+   * Carpeta de respaldos de la base. Por defecto C:\respaldos en Windows
+   * (la misma que usa respaldar-base.ps1) o ./respaldos en otros sistemas.
+   */
+  backupDir: process.env.BACKUP_DIR
+    ? path.resolve(process.env.BACKUP_DIR)
+    : process.platform === 'win32'
+      ? path.resolve('C:\\respaldos')
+      : path.resolve(process.cwd(), 'respaldos'),
+  /** Cuantos respaldos se conservan (los mas viejos se borran). */
+  backupRetention: num('BACKUP_RETENCION', 30),
+  /** Respaldo automatico diario mientras el servidor este encendido. */
+  backupAuto: !['0', 'false', 'no'].includes((process.env.BACKUP_AUTO || '1').toLowerCase()),
+  /** Hora local del respaldo automatico (formato 24h, HH:MM). */
+  backupHora: process.env.BACKUP_HORA || '21:00',
+
   nivelLog: process.env.LOG_LEVEL || 'info',
 };
 

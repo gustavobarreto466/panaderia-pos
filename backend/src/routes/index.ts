@@ -13,6 +13,7 @@ import eventosRoutes from '../modules/eventos/eventos.routes';
 import usuariosRoutes from '../modules/usuarios/usuarios.routes';
 import clientesRoutes from '../modules/clientes/clientes.routes';
 import hotkeysRoutes from '../modules/hotkeys/hotkeys.routes';
+import respaldosRoutes from '../modules/respaldos/respaldos.routes';
 
 const router = Router();
 
@@ -36,6 +37,9 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/eventos', eventosRoutes);
 router.use('/clientes', clientesRoutes);
 router.use('/hotkeys', hotkeysRoutes);
+
+/* --- Respaldos de la base (solo admin) --- */
+router.use('/respaldos', respaldosRoutes);
 
 /* --- Usuarios (solo admin) --- */
 router.use('/usuarios', usuariosRoutes);

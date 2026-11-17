@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useMoneda } from '../context/MonedaContext';
 import { Badge, Modal } from '../components/Modal';
 
-type Menu = 'negocio' | 'usuarios' | 'impresoras' | 'seguridad';
+type Menu = 'negocio' | 'usuarios' | 'impresoras' | 'seguridad' | 'respaldos';
 
 interface UsuarioAdmin {
   id: number;
@@ -25,6 +25,42 @@ interface Impresora {
   ancho: '58' | '80';
   copias: number;
   activa: number;
+}
+
+interface Respaldo {
+  nombre: string;
+  tamano: number;
+  creado_en: string;
+}
+
+interface EstadoRespaldos {
+  carpeta: string;
+  retencion: number;
+  automatico: boolean;
+  hora: string;
+  ultimo: Respaldo | null;
+  horas_sin_respaldo: number | null;
+  respaldos: Respaldo[];
+}
+
+function tamanoLegible(bytes: number): string {
+  if (!Number.isFinite(bytes)) return '-';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function fechaLegible(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('es-VE');
+}
+
+function alertaRespaldo(estado: EstadoRespaldos | null): 'ok' | 'warn' | 'danger' {
+  if (!estado?.ultimo) return 'danger';
+  const horas = estado.horas_sin_respaldo ?? 999;
+  if (horas <= 24) return 'ok';
+  if (horas <= 48) return 'warn';
+  return 'danger';
 }
 
 const USUARIO_VACIO = {
@@ -66,6 +102,9 @@ export default function Configuracion() {
   const [formImpresora, setFormImpresora] = useState({ ...IMPRESORA_VACIA });
   const [editandoImpresora, setEditandoImpresora] = useState<Impresora | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [respaldos, setRespaldos] = useState<EstadoRespaldos | null>(null);
+  const [creandoRespaldo, setCreandoRespaldo] = useState(false);
+  const [descargando, setDescargando] = useState<string | null>(null);
 
   function aviso(texto: string, tipo: 'ok' | 'danger' = 'ok') {
     setMsg({ tipo, texto });
@@ -85,6 +124,10 @@ export default function Configuracion() {
   useEffect(() => {
     cargarTodo();
   }, []);
+
+  useEffect(() => {
+    if (menu === 'respaldos') cargarRespaldos();
+  }, [menu]);
 
   async function guardarConfig(clave: string, valor: string) {
     const anterior = config[clave];
@@ -257,6 +300,53 @@ export default function Configuracion() {
     }
   }
 
+  /* ---------------- Respaldos ---------------- */
+
+  async function cargarRespaldos() {
+    try {
+      const r = await api.get('/respaldos', { timeout: 30000 });
+      setRespaldos(r.data?.data || null);
+    } catch (e: any) {
+      aviso(errorDe(e, 'No se pudo obtener la lista de respaldos'), 'danger');
+    }
+  }
+
+  async function respaldarAhora() {
+    setCreandoRespaldo(true);
+    try {
+      const r = await api.post('/respaldos', {}, { timeout: 120000 });
+      aviso(`Respaldo creado: ${r.data?.data?.nombre ?? 'listo'}`);
+      await cargarRespaldos();
+    } catch (e: any) {
+      aviso(errorDe(e, 'No se pudo crear el respaldo'), 'danger');
+    } finally {
+      setCreandoRespaldo(false);
+    }
+  }
+
+  async function descargarRespaldo(r: Respaldo) {
+    setDescargando(r.nombre);
+    try {
+      const resp = await api.get(`/respaldos/${encodeURIComponent(r.nombre)}`, {
+        responseType: 'blob',
+        timeout: 120000,
+      });
+      const url = URL.createObjectURL(resp.data as Blob);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = r.nombre;
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      URL.revokeObjectURL(url);
+      aviso(`Descargado: ${r.nombre}`);
+    } catch (e: any) {
+      aviso(errorDe(e, 'No se pudo descargar el respaldo'), 'danger');
+    } finally {
+      setDescargando(null);
+    }
+  }
+
   const campo = (clave: string, label: string, tipo = 'text', ayuda?: string) => (
     <label className="field">
       <span>{label}</span>
@@ -275,7 +365,7 @@ export default function Configuracion() {
       <header className="page-header">
         <div>
           <h1>Configuracion</h1>
-          <p>Parametros del negocio, usuarios, impresoras y seguridad</p>
+          <p>Parametros del negocio, usuarios, impresoras, seguridad y respaldos</p>
         </div>
         {msg && <Badge tipo={msg.tipo}>{msg.texto}</Badge>}
       </header>
@@ -287,6 +377,7 @@ export default function Configuracion() {
             ['usuarios', 'USUARIOS'],
             ['impresoras', 'IMPRESORAS'],
             ['seguridad', 'SEGURIDAD'],
+            ['respaldos', 'RESPALDOS'],
           ] as [Menu, string][]
         ).map(([k, label]) => (
           <button key={k} className={`btn ${menu === k ? 'primary' : ''}`} onClick={() => setMenu(k)}>
@@ -499,6 +590,105 @@ export default function Configuracion() {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {menu === 'respaldos' && (
+        <div className="grid two">
+          <div className="card" style={{ padding: 24 }}>
+            <h2 style={{ marginTop: 0 }}>Respaldo de la base de datos</h2>
+            <p style={{ color: 'var(--text-sub)' }}>
+              Copia completa y consistente de la base (productos, ventas, clientes, usuarios y
+              configuracion). Se puede crear con el sistema vendiendo: no detiene las cajas.
+            </p>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
+              <button className="btn primary" onClick={respaldarAhora} disabled={creandoRespaldo}>
+                {creandoRespaldo ? 'RESPALDANDO...' : 'RESPALDAR AHORA'}
+              </button>
+              <button className="btn" onClick={cargarRespaldos}>ACTUALIZAR LISTA</button>
+            </div>
+
+            {respaldos && (
+              <div className="form-grid" style={{ marginTop: 20 }}>
+                <label className="field full">
+                  <span>Carpeta de respaldos en el servidor</span>
+                  <input value={respaldos.carpeta} readOnly />
+                </label>
+                <label className="field">
+                  <span>Respaldo automatico</span>
+                  <input
+                    value={respaldos.automatico ? `Diario a las ${respaldos.hora}` : 'Desactivado'}
+                    readOnly
+                  />
+                </label>
+                <label className="field">
+                  <span>Respaldos que se conservan</span>
+                  <input value={String(respaldos.retencion)} readOnly />
+                </label>
+              </div>
+            )}
+
+            <p className="hint" style={{ marginTop: 16 }}>
+              Descargue una copia a un pendrive o a otra PC: un respaldo guardado solo en este
+              disco no sirve si el disco falla. La restauracion de un respaldo se hace a mano,
+              con el servidor detenido.
+            </p>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h2>RESPALDOS DISPONIBLES</h2>
+              {respaldos?.ultimo && (
+                <Badge tipo={alertaRespaldo(respaldos)}>
+                  {respaldos.horas_sin_respaldo !== null
+                    ? `ULTIMO HACE ${respaldos.horas_sin_respaldo} H`
+                    : 'SIN DATO'}
+                </Badge>
+              )}
+            </div>
+            <div className="table-wrap">
+              <table className="table compact">
+                <thead>
+                  <tr>
+                    <th>ARCHIVO</th>
+                    <th>FECHA</th>
+                    <th>TAMANO</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {respaldos?.respaldos.map((r) => (
+                    <tr key={r.nombre}>
+                      <td style={{ fontFamily: 'monospace', fontSize: 12 }}>{r.nombre}</td>
+                      <td>{fechaLegible(r.creado_en)}</td>
+                      <td>{tamanoLegible(r.tamano)}</td>
+                      <td>
+                        <div className="acciones">
+                          <button
+                            className="btn small"
+                            onClick={() => descargarRespaldo(r)}
+                            disabled={descargando === r.nombre}
+                          >
+                            {descargando === r.nombre ? 'DESCARGANDO...' : 'DESCARGAR'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {(!respaldos || respaldos.respaldos.length === 0) && (
+                    <tr>
+                      <td colSpan={4} className="empty">
+                        {respaldos
+                          ? 'Todavia no hay respaldos. Use "RESPALDAR AHORA".'
+                          : 'Cargando...'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
