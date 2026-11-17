@@ -38,6 +38,7 @@ export function listarInventario(filtros: {
   marca_id?: number;
   solo_stock_bajo?: boolean;
   solo_activos?: boolean;
+  incluir_sin_control?: boolean;
   limite?: number;
   offset?: number;
 } = {}): { filas: FilaInventario[]; total: number } {
@@ -66,6 +67,11 @@ export function listarInventario(filtros: {
   if (filtros.solo_stock_bajo) {
     where.push('p.stock_actual <= p.stock_minimo AND p.activo = 1');
   }
+  // Las categorias que no controlan inventario (ej: Panes) se ocultan por
+  // defecto del inventario: no tienen existencias reales que mostrar.
+  if (!filtros.incluir_sin_control) {
+    where.push('COALESCE(c.controla_stock, 1) = 1');
+  }
   if (filtros.solo_activos !== false) {
     where.push('p.activo = 1');
   }
@@ -74,6 +80,7 @@ export function listarInventario(filtros: {
 
   const total = (
     db.prepare(`SELECT COUNT(*) AS n FROM productos p
+      LEFT JOIN categorias c ON p.categoria_id = c.id
       LEFT JOIN proveedores pr ON p.proveedor_id = pr.id
       LEFT JOIN marcas m ON p.marca_id = m.id ${whereSql}`).get(params) as { n: number }
   ).n;
@@ -86,7 +93,9 @@ export function listarInventario(filtros: {
               p.stock_actual AS items_existentes, p.stock_minimo, p.stock_maximo,
               (p.stock_actual * p.precio_costo_usd) AS valor_costo_usd,
               (p.stock_actual * p.precio_venta_usd) AS valor_venta_usd,
-              CASE WHEN p.stock_actual <= p.stock_minimo THEN 1 ELSE 0 END AS stock_bajo,
+              COALESCE(c.controla_stock, 1) AS controla_stock,
+              CASE WHEN COALESCE(c.controla_stock, 1) = 1 AND p.stock_actual <= p.stock_minimo
+                   THEN 1 ELSE 0 END AS stock_bajo,
               p.activo, p.actualizado_en
        FROM productos p
        LEFT JOIN categorias  c  ON p.categoria_id = c.id
@@ -124,6 +133,13 @@ export function registrarMovimiento(input: MovimientoInput, usuarioId: number | 
       .prepare('SELECT * FROM productos WHERE id = ?')
       .get(input.producto_id) as any;
     if (!producto) throw noEncontrado(`Producto ${input.producto_id} no encontrado`);
+
+    if (!controlaInventario(db, producto)) {
+      throw badRequest(
+        `"${producto.descripcion}" pertenece a una categoria que no controla inventario. ` +
+          'No se registran entradas, salidas ni ajustes de stock para estos productos.'
+      );
+    }
 
     // Control de concurrencia optimista: si otra PC modifico el producto
     // despues de que esta pantalla cargo los datos, avisamos.
@@ -274,7 +290,7 @@ export function listarMovimientos(filtros: {
   return { filas, total };
 }
 
-/** Productos por debajo del stock minimo. */
+/** Productos por debajo del stock minimo (solo categorias que controlan inventario). */
 export function alertasStock(): FilaInventario[] {
   const db = getDb();
   return db
@@ -285,32 +301,40 @@ export function alertasStock(): FilaInventario[] {
               p.stock_actual AS items_existentes, p.stock_minimo, p.stock_maximo,
               (p.stock_actual * p.precio_costo_usd) AS valor_costo_usd,
               (p.stock_actual * p.precio_venta_usd) AS valor_venta_usd,
-              1 AS stock_bajo, p.activo, p.actualizado_en
+              1 AS stock_bajo, 1 AS controla_stock, p.activo, p.actualizado_en
        FROM productos p
        LEFT JOIN categorias  c  ON p.categoria_id = c.id
        LEFT JOIN marcas      m  ON p.marca_id     = m.id
        LEFT JOIN proveedores pr ON p.proveedor_id = pr.id
        WHERE p.activo = 1 AND p.stock_actual <= p.stock_minimo
+         AND COALESCE(c.controla_stock, 1) = 1
        ORDER BY (p.stock_actual - p.stock_minimo) ASC, p.descripcion`
     )
     .all() as FilaInventario[];
 }
 
-/** Totales del inventario para el panel. */
+/** Totales del inventario para el panel (excluye categorias sin control). */
 export function valorInventario() {
   const db = getDb();
   const fila = db
     .prepare(
       `SELECT COUNT(*) AS productos,
-              COALESCE(SUM(stock_actual), 0) AS unidades,
-              COALESCE(SUM(stock_actual * precio_costo_usd), 0) AS valor_costo_usd,
-              COALESCE(SUM(stock_actual * precio_venta_usd), 0) AS valor_venta_usd
-       FROM productos WHERE activo = 1`
+              COALESCE(SUM(p.stock_actual), 0) AS unidades,
+              COALESCE(SUM(p.stock_actual * p.precio_costo_usd), 0) AS valor_costo_usd,
+              COALESCE(SUM(p.stock_actual * p.precio_venta_usd), 0) AS valor_venta_usd
+       FROM productos p
+       LEFT JOIN categorias c ON p.categoria_id = c.id
+       WHERE p.activo = 1 AND COALESCE(c.controla_stock, 1) = 1`
     )
     .get() as any;
 
   const alertas = db
-    .prepare('SELECT COUNT(*) AS n FROM productos WHERE activo = 1 AND stock_actual <= stock_minimo')
+    .prepare(
+      `SELECT COUNT(*) AS n FROM productos p
+       LEFT JOIN categorias c ON p.categoria_id = c.id
+       WHERE p.activo = 1 AND p.stock_actual <= p.stock_minimo
+         AND COALESCE(c.controla_stock, 1) = 1`
+    )
     .get() as { n: number };
 
   return {
@@ -337,6 +361,10 @@ export function descontarStock(
 ): void {
   const producto = db.prepare('SELECT * FROM productos WHERE id = ?').get(productoId) as any;
   if (!producto) throw noEncontrado(`Producto ${productoId} no encontrado`);
+
+  // Categorias sin control (ej: Panes): no se valida, no se descuenta y no se
+  // genera movimiento. La anulacion tampoco devuelve nada porque nunca se resto.
+  if (!controlaInventario(db, producto)) return;
 
   const signo = tipo === 'anulacion' ? 1 : -1;
   const delta = r3(cantidad * signo);
@@ -373,11 +401,18 @@ export function descontarStock(
 }
 
 /**
- * Permite vender por debajo del stock fisico cuando el producto no lleva
- * control de stock (ej: pan reciado, o productos "sin control").
+ * Indica si el producto lleva control de inventario segun su categoria.
+ * Si no tiene categoria (o la categoria ya no existe), se controla por defecto.
  */
-export function permiteStockNegativo(producto: any): boolean {
-  return producto?.stock_minimo === 0 && producto?.stock_maximo === null && producto?.stock_actual === 0;
+export function controlaInventario(
+  db: any,
+  producto: { categoria_id?: number | null }
+): boolean {
+  if (!producto?.categoria_id) return true;
+  const fila = db
+    .prepare('SELECT controla_stock FROM categorias WHERE id = ?')
+    .get(producto.categoria_id) as { controla_stock: number } | undefined;
+  return fila ? fila.controla_stock !== 0 : true;
 }
 
 function r4costo(v: number): number {

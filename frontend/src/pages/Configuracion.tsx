@@ -4,7 +4,16 @@ import { useAuth } from '../context/AuthContext';
 import { useMoneda } from '../context/MonedaContext';
 import { Badge, Modal } from '../components/Modal';
 
-type Menu = 'negocio' | 'usuarios' | 'impresoras' | 'seguridad' | 'respaldos';
+type Menu = 'negocio' | 'categorias' | 'usuarios' | 'impresoras' | 'seguridad' | 'respaldos';
+
+interface CategoriaAdmin {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  controla_stock: number;
+  activo: number;
+  productos?: number;
+}
 
 interface UsuarioAdmin {
   id: number;
@@ -104,6 +113,7 @@ export default function Configuracion() {
   const { refrescar } = useMoneda();
   const [config, setConfig] = useState<Record<string, string>>({});
   const [usuarios, setUsuarios] = useState<UsuarioAdmin[]>([]);
+  const [categorias, setCategorias] = useState<CategoriaAdmin[]>([]);
   const [impresoras, setImpresoras] = useState<Impresora[]>([]);
   const [menu, setMenu] = useState<Menu>('negocio');
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'danger'; texto: string } | null>(null);
@@ -135,6 +145,7 @@ export default function Configuracion() {
   async function cargarTodo() {
     api.get('/moneda/config').then((r) => setConfig(r.data?.data || {}));
     api.get('/usuarios').then((r) => setUsuarios(r.data?.data || []));
+    api.get('/catalogos/categorias').then((r) => setCategorias(r.data?.data || []));
     api.get('/ventas/impresoras/lista').then((r) => setImpresoras(r.data?.data || []));
   }
 
@@ -156,6 +167,22 @@ export default function Configuracion() {
     } catch (e: any) {
       setConfig((prev) => ({ ...prev, [clave]: anterior }));
       aviso(errorDe(e, 'No se pudo guardar el parametro'), 'danger');
+    }
+  }
+
+  async function cambiarControlStock(c: CategoriaAdmin, valor: boolean) {
+    const anterior = c.controla_stock;
+    setCategorias((prev) =>
+      prev.map((x) => (x.id === c.id ? { ...x, controla_stock: valor ? 1 : 0 } : x))
+    );
+    try {
+      await api.put(`/catalogos/categorias/${c.id}`, { controla_stock: valor ? 1 : 0 });
+      aviso(`${c.nombre}: ${valor ? 'controla inventario' : 'sin control de inventario'}`);
+    } catch (e: any) {
+      setCategorias((prev) =>
+        prev.map((x) => (x.id === c.id ? { ...x, controla_stock: anterior } : x))
+      );
+      aviso(errorDe(e, 'No se pudo actualizar la categoria'), 'danger');
     }
   }
 
@@ -391,6 +418,7 @@ export default function Configuracion() {
         {(
           [
             ['negocio', 'NEGOCIO Y TICKET'],
+            ['categorias', 'CATEGORIAS'],
             ['usuarios', 'USUARIOS'],
             ['impresoras', 'IMPRESORAS'],
             ['seguridad', 'SEGURIDAD'],
@@ -437,6 +465,62 @@ export default function Configuracion() {
                 con Ctrl+F5 antes de vender.
               </span>
             </label>
+          </div>
+        </div>
+      )}
+
+      {menu === 'categorias' && (
+        <div className="card">
+          <div className="card-header">
+            <h2>CONTROL DE INVENTARIO POR CATEGORIA</h2>
+          </div>
+          <div style={{ padding: '16px 22px', color: 'var(--text-sub)' }}>
+            Si una categoria <strong>no controla inventario</strong>, sus productos se pueden vender aunque
+            no haya existencias, no descuentan stock y no generan alertas ni valorizacion. Ejemplo: <strong>Panes</strong>,
+            cuyo precio depende del costo de los materiales.
+          </div>
+          <div className="table-wrap">
+            <table className="table compact">
+              <thead>
+                <tr>
+                  <th>CATEGORIA</th>
+                  <th>DESCRIPCION</th>
+                  <th className="center-col">PRODUCTOS</th>
+                  <th className="center-col">CONTROLA INVENTARIO</th>
+                  <th>ESTADO</th>
+                </tr>
+              </thead>
+              <tbody>
+                {categorias.map((c) => (
+                  <tr key={c.id}>
+                    <td><strong>{c.nombre}</strong></td>
+                    <td>{c.descripcion || '-'}</td>
+                    <td className="center-col">{c.productos ?? 0}</td>
+                    <td className="center-col">
+                      <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          style={{ width: 18, height: 18 }}
+                          checked={c.controla_stock === 1}
+                          onChange={(e) => void cambiarControlStock(c, e.target.checked)}
+                        />
+                        <span>{c.controla_stock === 1 ? 'Si' : 'No'}</span>
+                      </label>
+                    </td>
+                    <td>
+                      <Badge tipo={c.activo ? 'ok' : 'danger'}>{c.activo ? 'ACTIVA' : 'INACTIVA'}</Badge>
+                    </td>
+                  </tr>
+                ))}
+                {categorias.length === 0 && (
+                  <tr><td colSpan={5} className="empty">Sin categorias registradas</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ padding: '14px 22px', color: 'var(--text-sub)' }}>
+            El cambio se aplica de inmediato en todas las cajas. Las existencias que ya esten guardadas no se borran:
+            si vuelve a marcar la casilla, el sistema las retoma.
           </div>
         </div>
       )}

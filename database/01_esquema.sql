@@ -39,13 +39,16 @@ CREATE TABLE IF NOT EXISTS terminales (
 -- 2. CATALOGO MAESTRO
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS categorias (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  nombre      TEXT    NOT NULL UNIQUE,
-  descripcion TEXT    NULL,
-  color       TEXT    NOT NULL DEFAULT '#2f6fed',
-  icono       TEXT    NOT NULL DEFAULT 'package',
-  activo      INTEGER NOT NULL DEFAULT 1,
-  creado_en   TEXT    NOT NULL DEFAULT (datetime('now'))
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  nombre        TEXT    NOT NULL UNIQUE,
+  descripcion   TEXT    NULL,
+  color         TEXT    NOT NULL DEFAULT '#2f6fed',
+  icono         TEXT    NOT NULL DEFAULT 'package',
+  -- 1 = la categoria lleva inventario (valida y descuenta stock al vender).
+  -- 0 = no lleva inventario (ej: Panes: el precio depende de los materiales).
+  controla_stock INTEGER NOT NULL DEFAULT 1 CHECK (controla_stock IN (0,1)),
+  activo        INTEGER NOT NULL DEFAULT 1,
+  creado_en     TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS marcas (

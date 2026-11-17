@@ -69,6 +69,18 @@ function migrarEsquema(db: Database.Database): void {
        ON productos(codigo_barras COLLATE NOCASE)
        WHERE codigo_barras IS NOT NULL`
   );
+
+  // --- Control de inventario por categoria ---
+  // Las bases anteriores no tenian esta columna. Solo al crearla se marca
+  // "Panes" como categoria sin control; si el usuario la cambia despues, la
+  // migracion no vuelve a tocarla.
+  const columnasCategorias = db.prepare('PRAGMA table_info(categorias)').all() as { name: string }[];
+  if (!columnasCategorias.some((c) => c.name === 'controla_stock')) {
+    db.exec('ALTER TABLE categorias ADD COLUMN controla_stock INTEGER NOT NULL DEFAULT 1');
+    db.prepare(
+      "UPDATE categorias SET controla_stock = 0 WHERE lower(trim(nombre)) = 'panes'"
+    ).run();
+  }
 }
 
 /**

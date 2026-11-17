@@ -67,11 +67,12 @@ export function listarProductos(filtros: {
     params.acceso_rapido = filtros.acceso_rapido;
   }
   if (filtros.stock_bajo) {
-    where.push('p.stock_actual <= p.stock_minimo');
+    where.push('p.stock_actual <= p.stock_minimo AND COALESCE(c.controla_stock, 1) = 1');
   }
 
   const sql = `
-    SELECT p.*, c.nombre AS categoria_nombre, m.nombre AS marca_nombre,
+    SELECT p.*, COALESCE(c.controla_stock, 1) AS controla_stock,
+           c.nombre AS categoria_nombre, m.nombre AS marca_nombre,
            pr.nombre AS proveedor_nombre
     FROM productos p
     LEFT JOIN categorias  c  ON p.categoria_id  = c.id
@@ -88,7 +89,14 @@ export function listarProductos(filtros: {
 }
 
 export function obtenerProducto(id: number): Producto {
-  const p = getDb().prepare('SELECT * FROM productos WHERE id = ?').get(id) as Producto | undefined;
+  const p = getDb()
+    .prepare(
+      `SELECT p.*, COALESCE(c.controla_stock, 1) AS controla_stock
+       FROM productos p
+       LEFT JOIN categorias c ON p.categoria_id = c.id
+       WHERE p.id = ?`
+    )
+    .get(id) as Producto | undefined;
   if (!p) throw noEncontrado(`Producto ${id} no encontrado`);
   return p;
 }
@@ -130,7 +138,8 @@ export function buscarProductoPorCodigoBarras(codigo: string): Producto {
 
   const p = getDb()
     .prepare(
-      `SELECT p.*, c.nombre AS categoria_nombre
+      `SELECT p.*, COALESCE(c.controla_stock, 1) AS controla_stock,
+              c.nombre AS categoria_nombre
        FROM productos p
        LEFT JOIN categorias c ON p.categoria_id = c.id
        WHERE p.codigo_barras = ? COLLATE NOCASE`
@@ -140,6 +149,15 @@ export function buscarProductoPorCodigoBarras(codigo: string): Producto {
   if (!p) throw noEncontrado(`No hay un producto con el codigo de barras "${limpio}"`);
   if (!p.activo) throw conflicto(`El producto "${p.descripcion}" esta inactivo`);
   return p;
+}
+
+/** Indica si la categoria del producto lleva control de inventario. */
+function categoriaControlaStock(categoriaId: number | null | undefined): boolean {
+  if (!categoriaId) return true;
+  const fila = getDb()
+    .prepare('SELECT controla_stock FROM categorias WHERE id = ?')
+    .get(categoriaId) as { controla_stock: number } | undefined;
+  return fila ? fila.controla_stock !== 0 : true;
 }
 
 /** Genera un codigo interno siguiente si el usuario no lo provee. */
@@ -211,8 +229,9 @@ export function crearProducto(input: ProductoInput, usuarioId: number | null): P
   const id = Number(info.lastInsertRowid);
   const producto = obtenerProducto(id);
 
-  // Si vino con stock inicial, se registra como entrada de inventario
-  if (producto.stock_actual > 0) {
+  // Si vino con stock inicial, se registra como entrada de inventario.
+  // Las categorias sin control (ej: Panes) no generan movimiento.
+  if (producto.stock_actual > 0 && categoriaControlaStock(producto.categoria_id)) {
     db.prepare(
       `INSERT INTO movimientos_inventario
          (producto_id, tipo, cantidad, stock_resultante, costo_unitario_usd,

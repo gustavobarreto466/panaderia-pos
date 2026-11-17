@@ -22,6 +22,7 @@ interface FilaInv {
   valor_costo_usd: number;
   valor_venta_usd: number;
   stock_bajo: number;
+  controla_stock: number;
 }
 
 export default function Inventario() {
@@ -31,6 +32,7 @@ export default function Inventario() {
   const [resumen, setResumen] = useState<any>(null);
   const [q, setQ] = useState('');
   const [soloBajo, setSoloBajo] = useState(false);
+  const [incluirSinControl, setIncluirSinControl] = useState(false);
   const [modal, setModal] = useState(false);
   const [producto, setProducto] = useState<FilaInv | null>(null);
   const [mov, setMov] = useState({ tipo: 'entrada', cantidad: '', costo: '', nota: '' });
@@ -40,11 +42,18 @@ export default function Inventario() {
 
   const puedeMover = usuario?.rol === 'admin' || usuario?.rol === 'supervisor' || usuario?.rol === 'cajero';
 
-  useEffect(() => { cargar(); }, [q, soloBajo]);
+  useEffect(() => { cargar(); }, [q, soloBajo, incluirSinControl]);
 
   async function cargar() {
     const [r, res] = await Promise.all([
-      api.get('/inventario', { params: { q: q || undefined, solo_stock_bajo: soloBajo ? 1 : 0, limite: 1000 } }),
+      api.get('/inventario', {
+        params: {
+          q: q || undefined,
+          solo_stock_bajo: soloBajo ? 1 : 0,
+          incluir_sin_control: incluirSinControl ? 1 : 0,
+          limite: 1000,
+        },
+      }),
       api.get('/inventario/resumen'),
     ]);
     setFilas(r.data?.data || []);
@@ -127,6 +136,10 @@ export default function Inventario() {
             <input type="checkbox" checked={soloBajo} onChange={(e) => setSoloBajo(e.target.checked)} />
             Solo stock bajo
           </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text-sub)' }}>
+            <input type="checkbox" checked={incluirSinControl} onChange={(e) => setIncluirSinControl(e.target.checked)} />
+            Incluir sin control
+          </label>
         </div>
 
         <div className="table-wrap">
@@ -166,14 +179,20 @@ export default function Inventario() {
                   <td className="num-col">${f.precio_venta_usd.toFixed(2)}</td>
                   <td className="num-col">Bs. {usdAVes(f.precio_venta_usd).toFixed(2)}</td>
                   <td className="center-col">{f.iva_pct}%</td>
-                  <td className="num-col"><strong>{f.items_existentes}</strong> {f.unidad_medida}</td>
-                  <td className="num-col">{f.stock_minimo}</td>
-                  <td className="num-col">${f.valor_costo_usd.toFixed(2)}</td>
+                  <td className="num-col">
+                    {f.controla_stock === 0
+                      ? <span className="hint">Sin control</span>
+                      : <><strong>{f.items_existentes}</strong> {f.unidad_medida}</>}
+                  </td>
+                  <td className="num-col">{f.controla_stock === 0 ? '-' : f.stock_minimo}</td>
+                  <td className="num-col">{f.controla_stock === 0 ? '-' : `$${f.valor_costo_usd.toFixed(2)}`}</td>
                   <td className="center-col">
-                    <Badge tipo={f.stock_bajo ? 'danger' : 'ok'}>{f.stock_bajo ? 'STOCK BAJO' : 'OK'}</Badge>
+                    {f.controla_stock === 0
+                      ? <Badge tipo="info">SIN CONTROL</Badge>
+                      : <Badge tipo={f.stock_bajo ? 'danger' : 'ok'}>{f.stock_bajo ? 'STOCK BAJO' : 'OK'}</Badge>}
                   </td>
                   <td>
-                    {puedeMover && (
+                    {puedeMover && f.controla_stock !== 0 && (
                       <div className="acciones">
                         <button className="icon-btn" title="Entrada" onClick={() => abrirMovimiento(f, 'entrada')}><i className="bi bi-box-arrow-in-down"></i></button>
                         <button className="icon-btn danger" title="Salida / merma" onClick={() => abrirMovimiento(f, 'salida')}><i className="bi bi-box-arrow-up"></i></button>

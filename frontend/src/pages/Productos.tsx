@@ -19,6 +19,7 @@ interface Producto {
   iva_pct: number;
   stock_actual: number;
   stock_minimo: number;
+  controla_stock?: number;
   acceso_rapido: number;
   activo: number;
   categoria_nombre?: string;
@@ -65,6 +66,11 @@ export default function Productos() {
   const [errorProveedor, setErrorProveedor] = useState('');
 
   const puedeEditar = usuario?.rol === 'admin' || usuario?.rol === 'supervisor';
+
+  const categoriaSeleccionada = categorias.find(
+    (c) => String(c.id) === String(form.categoria_id)
+  );
+  const sinControlStock = Number(categoriaSeleccionada?.controla_stock ?? 1) === 0;
 
   useEffect(() => {
     cargar();
@@ -217,7 +223,7 @@ export default function Productos() {
       precio_costo_usd: Number(form.precio_costo_usd) || 0,
       precio_venta_usd: Number(form.precio_venta_usd) || 0,
       iva_pct: Number(form.iva_pct) || 0,
-      stock_minimo: Number(form.stock_minimo) || 0,
+      stock_minimo: sinControlStock ? 0 : Number(form.stock_minimo) || 0,
       acceso_rapido: form.acceso_rapido ? 1 : 0,
     };
     try {
@@ -301,7 +307,11 @@ export default function Productos() {
                   <td className="num-col">${p.precio_venta_usd.toFixed(2)}</td>
                   <td className="num-col">Bs. {usdAVes(p.precio_venta_usd).toFixed(2)}</td>
                   <td className="center-col">{p.iva_pct}%</td>
-                  <td className="num-col">{p.stock_actual} {p.unidad_medida}</td>
+                  <td className="num-col">
+                    {p.controla_stock === 0
+                      ? <span className="hint">Sin control</span>
+                      : `${p.stock_actual} ${p.unidad_medida}`}
+                  </td>
                   <td><Badge tipo={p.activo ? 'ok' : 'danger'}>{p.activo ? 'ACTIVO' : 'INACTIVO'}</Badge></td>
                   <td>
                     {puedeEditar && (
@@ -355,6 +365,11 @@ export default function Productos() {
               <option value="">Sin categoria</option>
               {categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </select>
+            {sinControlStock && (
+              <span className="hint">
+                Esta categoria no controla inventario: el producto se puede vender aunque no haya existencias.
+              </span>
+            )}
           </label>
           <div className="field">
             <span>Marca</span>
@@ -484,10 +499,19 @@ export default function Productos() {
             <span>% IVA</span>
             <input type="number" step="0.01" value={form.iva_pct} onChange={(e) => setForm({ ...form, iva_pct: e.target.value })} />
           </label>
-          <label className="field">
-            <span>Stock minimo (alerta)</span>
-            <input type="number" step="0.001" value={form.stock_minimo} onChange={(e) => setForm({ ...form, stock_minimo: e.target.value })} />
-          </label>
+          {sinControlStock ? (
+            <div className="field">
+              <span>Stock minimo (alerta)</span>
+              <div className="hint" style={{ paddingTop: 10 }}>
+                No aplica: esta categoria no controla inventario.
+              </div>
+            </div>
+          ) : (
+            <label className="field">
+              <span>Stock minimo (alerta)</span>
+              <input type="number" step="0.001" value={form.stock_minimo} onChange={(e) => setForm({ ...form, stock_minimo: e.target.value })} />
+            </label>
+          )}
 
           <label className="field full" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <input

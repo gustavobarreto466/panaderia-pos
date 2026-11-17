@@ -10,12 +10,12 @@ import { sembrarHotkeys } from '../modules/hotkeys/hotkeys.service';
  */
 
 const CATEGORIAS = [
-  { nombre: 'Panes', descripcion: 'Pan frances, pan integral, pan de azucar', color: '#e07a3f', icono: 'croissant' },
-  { nombre: 'Pasteles', descripcion: 'Pasteles y tortas', color: '#d2456b', icono: 'cake' },
-  { nombre: 'Bolleria', descripcion: 'Golfeados, cachitos, donas', color: '#c99a2e', icono: 'cookie' },
-  { nombre: 'Bebidas', descripcion: 'Refrescos, jugos, cafe', color: '#2f9e8f', icono: 'cup' },
-  { nombre: 'Insumos', descripcion: 'Harina, azucar, grasa, rellenos', color: '#6b7a8f', icono: 'box' },
-  { nombre: 'Servicios', descripcion: 'Recargas, delivery, otros', color: '#5c6bc0', icono: 'truck' },
+  { nombre: 'Panes', descripcion: 'Pan frances, pan integral, pan de azucar', color: '#e07a3f', icono: 'croissant', controla_stock: 0 },
+  { nombre: 'Pasteles', descripcion: 'Pasteles y tortas', color: '#d2456b', icono: 'cake', controla_stock: 1 },
+  { nombre: 'Bolleria', descripcion: 'Golfeados, cachitos, donas', color: '#c99a2e', icono: 'cookie', controla_stock: 1 },
+  { nombre: 'Bebidas', descripcion: 'Refrescos, jugos, cafe', color: '#2f9e8f', icono: 'cup', controla_stock: 1 },
+  { nombre: 'Insumos', descripcion: 'Harina, azucar, grasa, rellenos', color: '#6b7a8f', icono: 'box', controla_stock: 1 },
+  { nombre: 'Servicios', descripcion: 'Recargas, delivery, otros', color: '#5c6bc0', icono: 'truck', controla_stock: 1 },
 ];
 
 const MARCAS = ['La Estatutaria', 'Pre land', 'Nutripan', 'Generico', 'Local'];
@@ -111,9 +111,9 @@ export function ensureConfiguracion(): void {
   const hayCategorias = db.prepare('SELECT COUNT(*) AS n FROM categorias').get() as { n: number };
   if (!hayCategorias.n) {
     const stmt = db.prepare(
-      'INSERT INTO categorias (nombre, descripcion, color, icono) VALUES (?, ?, ?, ?)'
+      'INSERT INTO categorias (nombre, descripcion, color, icono, controla_stock) VALUES (?, ?, ?, ?, ?)'
     );
-    for (const c of CATEGORIAS) stmt.run(c.nombre, c.descripcion, c.color, c.icono);
+    for (const c of CATEGORIAS) stmt.run(c.nombre, c.descripcion, c.color, c.icono, c.controla_stock);
   }
 
   // --- Marcas ---

@@ -21,6 +21,8 @@ export interface Categoria {
   descripcion: string | null;
   color: string;
   icono: string;
+  /** 1 = lleva inventario; 0 = se vende sin controlar stock (ej: Panes). */
+  controla_stock: number;
   activo: number;
 }
 
@@ -58,6 +60,8 @@ export interface Producto {
   stock_minimo: number;
   stock_maximo: number | null;
   version: number;
+  /** 1 = controla inventario; 0 = se vende sin validar/descontar stock. */
+  controla_stock: number;
   acceso_rapido: number;
   color: string | null;
   imagen: string | null;
@@ -86,6 +90,8 @@ export interface FilaInventario {
   valor_costo_usd: number;
   valor_venta_usd: number;
   stock_bajo: number;
+  /** 1 = controla inventario; 0 = categoria sin control (no alerta ni valoriza). */
+  controla_stock: number;
   activo: number;
   actualizado_en: string;
 }

@@ -151,6 +151,7 @@ export function reporteInventario(filtros: { soloActivos?: boolean } = {}) {
               p.stock_actual, p.stock_minimo,
               (p.stock_actual * p.precio_costo_usd) AS valor_costo_usd,
               (p.stock_actual * p.precio_venta_usd) AS valor_venta_usd,
+              COALESCE(c.controla_stock, 1) AS controla_stock,
               p.activo
        FROM productos p
        LEFT JOIN categorias  c  ON p.categoria_id = c.id
@@ -161,7 +162,9 @@ export function reporteInventario(filtros: { soloActivos?: boolean } = {}) {
     )
     .all() as any[];
 
-  const totales = filas.reduce(
+  // Solo las categorias que controlan inventario suman existencias y valor.
+  const controladas = filas.filter((f) => f.controla_stock !== 0);
+  const totales = controladas.reduce(
     (acc, f) => ({
       costo: acc.costo + (f.valor_costo_usd || 0),
       venta: acc.venta + (f.valor_venta_usd || 0),
@@ -179,12 +182,12 @@ export function reporteInventario(filtros: { soloActivos?: boolean } = {}) {
       valor_venta_usd: r2(f.valor_venta_usd),
     })),
     totales: {
-      productos: filas.length,
+      productos: controladas.length,
       unidades: r3(totales.stock),
       valor_costo_usd: r2(totales.costo),
       valor_venta_usd: r2(totales.venta),
       utilidad_potencial_usd: r2(totales.venta - totales.costo),
-      stock_bajo: filas.filter((f) => f.stock_actual <= f.stock_minimo).length,
+      stock_bajo: controladas.filter((f) => f.stock_actual <= f.stock_minimo).length,
     },
   };
 }
@@ -353,7 +356,9 @@ export async function inventarioExcel(): Promise<Buffer> {
       stock_minimo: f.stock_minimo,
       valor_costo_usd: f.valor_costo_usd,
       valor_venta_usd: f.valor_venta_usd,
-      estado: f.stock_actual <= f.stock_minimo ? 'STOCK BAJO' : 'OK',
+      estado: f.controla_stock === 0
+        ? 'SIN CONTROL'
+        : (f.stock_actual <= f.stock_minimo ? 'STOCK BAJO' : 'OK'),
     });
   }
   s.autoFilter = { from: 'A1', to: 'N1' };
@@ -482,8 +487,8 @@ export function inventarioPDF(): Promise<Buffer> {
         r2(f.precio_costo_usd).toFixed(2),
         r2(f.precio_venta_usd).toFixed(2),
         String(f.iva_pct),
-        r3(f.stock_actual).toString(),
-        r2(f.valor_costo_usd).toFixed(2),
+        f.controla_stock === 0 ? 'S/C' : r3(f.stock_actual).toString(),
+        f.controla_stock === 0 ? '-' : r2(f.valor_costo_usd).toFixed(2),
       ]);
     });
 

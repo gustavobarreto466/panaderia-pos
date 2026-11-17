@@ -15,6 +15,7 @@ interface Producto {
   tipo_venta: 'unidad' | 'peso';
   unidad_medida: string;
   stock_actual: number;
+  controla_stock?: number;
   acceso_rapido: number;
   categoria_nombre?: string;
 }
@@ -762,7 +763,11 @@ export default function PuntoVenta() {
                 <span className="precio-usd">${p.precio_venta_usd.toFixed(2)}</span>
                 <span className="precio-ves">Bs. {usdAVes(p.precio_venta_usd).toFixed(2)}</span>
               </div>
-              <div className="producto-stock">{p.stock_actual.toFixed(p.tipo_venta === 'peso' ? 3 : 0)} {p.unidad_medida}</div>
+              <div className="producto-stock">
+                {p.controla_stock === 0
+                  ? 'sin control'
+                  : `${p.stock_actual.toFixed(p.tipo_venta === 'peso' ? 3 : 0)} ${p.unidad_medida}`}
+              </div>
             </button>
           ))}
         </div>

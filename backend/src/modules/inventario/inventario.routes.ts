@@ -29,6 +29,7 @@ router.get(
       marca_id: q.marca_id ? Number(q.marca_id) : undefined,
       solo_stock_bajo: q.solo_stock_bajo === '1' || q.solo_stock_bajo === 'true',
       solo_activos: q.solo_activos !== '0',
+      incluir_sin_control: q.incluir_sin_control === '1' || q.incluir_sin_control === 'true',
       limite: q.limite ? Number(q.limite) : undefined,
       offset: q.offset ? Number(q.offset) : undefined,
     });

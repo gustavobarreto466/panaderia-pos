@@ -135,6 +135,7 @@ const categoriaSchema = z.object({
   descripcion: z.string().optional().nullable(),
   color: z.string().optional(),
   icono: z.string().optional(),
+  controla_stock: z.number().int().min(0).max(1).optional(),
   activo: z.number().int().min(0).max(1).optional(),
 });
 
@@ -146,14 +147,15 @@ router.post(
     const db = getDb();
     const info = db
       .prepare(
-        `INSERT INTO categorias (nombre, descripcion, color, icono, activo)
-         VALUES (@nombre, @descripcion, @color, @icono, @activo)`
+        `INSERT INTO categorias (nombre, descripcion, color, icono, controla_stock, activo)
+         VALUES (@nombre, @descripcion, @color, @icono, @controla_stock, @activo)`
       )
       .run({
         nombre: datos.nombre.trim(),
         descripcion: datos.descripcion ?? null,
         color: datos.color ?? '#2f6fed',
         icono: datos.icono ?? 'package',
+        controla_stock: datos.controla_stock ?? 1,
         activo: datos.activo ?? 1,
       });
     auditar(req.usuario!.sub, 'crear', 'categoria', Number(info.lastInsertRowid), null, datos);
