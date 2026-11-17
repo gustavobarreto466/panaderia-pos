@@ -246,9 +246,13 @@ powercfg /change monitor-timeout-ac 15
 
 Recomendado: UPS para el servidor y el router/switch, para evitar cortes bruscos durante una venta.
 
-### 3.7 Respaldo diario
+### 3.7 Respaldo automático
 
-El respaldo en caliente no necesita detener el sistema:
+El respaldo en caliente no necesita detener el sistema. La forma más simple es
+dejarlo al sistema: **Configuración → RESPALDOS** (solo admin) crea una copia
+automática cada 3 días a las 08:00, sin intervención del cajero.
+
+También hay un script manual:
 
 ```powershell
 cd C:\panaderia-pos
@@ -262,18 +266,12 @@ Para usar un disco externo:
 .\respaldar-base.ps1 -Destino "E:\respaldos-panaderia"
 ```
 
-Programa el script a las 22:30 con el Programador de tareas:
-
-```text
-powershell.exe -ExecutionPolicy Bypass -File C:\panaderia-pos\respaldar-base.ps1
-```
-
 Copia la carpeta de respaldos a un disco externo o a la nube al menos una vez por semana.
 
-También puede hacerse desde el sistema: **Configuración → RESPALDOS** (solo admin).
-Botón **RESPALDAR AHORA**, lista con fecha y tamaño, descarga y respaldo automático
-diario (por defecto 21:00). Ajustable en `backend\.env` con `BACKUP_DIR`,
-`BACKUP_RETENCION`, `BACKUP_AUTO` y `BACKUP_HORA`.
+El panel **Configuración → RESPALDOS** (solo admin) permite además crear un respaldo
+al momento (**RESPALDAR AHORA**), ver la lista con fecha y tamaño, y descargar
+cualquiera de ellos. La programación se ajusta en `backend\.env` con `BACKUP_DIR`,
+`BACKUP_RETENCION`, `BACKUP_AUTO`, `BACKUP_DIAS` y `BACKUP_HORA`.
 
 ---
 
@@ -421,7 +419,7 @@ También puedes abrirlo en modo aplicación:
 - Cambia el PIN de anulación.
 - Actualiza la tasa de cambio al inicio del día.
 - Revisa el estado de la caja y los reportes al cierre.
-- Haz respaldo diario y copia semanal a un disco externo o a la nube.
+- Revisa que el respaldo automático esté al día y copia la carpeta a un disco externo o a la nube una vez por semana.
 - Prueba una restauración de respaldo al menos una vez.
 - Mantén el servidor con UPS y sin suspensión.
 - Programa las actualizaciones de Windows fuera del horario de atención.
@@ -442,7 +440,7 @@ También puedes abrirlo en modo aplicación:
 - [ ] La tecla **5** abre el pago mixto.
 - [ ] El cambio de tema claro/oscuro funciona en cada PC.
 - [ ] La IP del servidor está reservada.
-- [ ] El respaldo diario está programado.
+- [ ] El respaldo automático (cada 3 días, 08:00) está activo.
 - [ ] Las contraseñas por defecto fueron cambiadas.
 
 ---

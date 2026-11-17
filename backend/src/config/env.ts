@@ -57,10 +57,12 @@ export const env = {
       : path.resolve(process.cwd(), 'respaldos'),
   /** Cuantos respaldos se conservan (los mas viejos se borran). */
   backupRetention: num('BACKUP_RETENCION', 30),
-  /** Respaldo automatico diario mientras el servidor este encendido. */
+  /** Respaldo automatico mientras el servidor este encendido. */
   backupAuto: !['0', 'false', 'no'].includes((process.env.BACKUP_AUTO || '1').toLowerCase()),
+  /** Cada cuantos dias se crea el respaldo automatico. */
+  backupDias: Math.max(1, Math.floor(num('BACKUP_DIAS', 3))),
   /** Hora local del respaldo automatico (formato 24h, HH:MM). */
-  backupHora: process.env.BACKUP_HORA || '21:00',
+  backupHora: process.env.BACKUP_HORA || '08:00',
 
   nivelLog: process.env.LOG_LEVEL || 'info',
 };

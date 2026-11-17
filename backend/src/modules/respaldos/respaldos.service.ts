@@ -28,6 +28,8 @@ export interface EstadoRespaldos {
   retencion: number;
   automatico: boolean;
   hora: string;
+  dias: number;
+  proximo: string | null;
   ultimo: Respaldo | null;
   horas_sin_respaldo: number | null;
   respaldos: Respaldo[];
@@ -99,16 +101,6 @@ export function aplicarRetencion(): string[] {
 function marcaTiempo(d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
-
-function fechaLocal(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
-}
-
-function fechaDeNombre(nombre: string): string | null {
-  const m = /^panaderia-(\d{8})-/.exec(nombre);
-  return m ? m[1] : null;
 }
 
 /** Crea un respaldo consistente en caliente. */
@@ -183,67 +175,100 @@ export function estadoRespaldos(): EstadoRespaldos {
     retencion: Math.max(1, Math.floor(env.backupRetention)),
     automatico: env.backupAuto,
     hora: env.backupHora,
+    dias: env.backupDias,
+    proximo: env.backupAuto ? proximoRespaldo().toISOString() : null,
     ultimo,
     horas_sin_respaldo: horas,
     respaldos,
   };
 }
 
-/* ===================== Respaldo automatico diario ===================== */
+/* ================= Respaldo automatico cada N dias ================= */
 
 function horaRespaldo(): { h: number; m: number } {
   const m = /^(\d{1,2}):(\d{2})$/.exec((env.backupHora || '').trim());
-  if (!m) return { h: 21, m: 0 };
+  if (!m) return { h: 8, m: 0 };
   const h = Number(m[1]);
   const min = Number(m[2]);
-  if (h < 0 || h > 23 || min < 0 || min > 59) return { h: 21, m: 0 };
+  if (h < 0 || h > 23 || min < 0 || min > 59) return { h: 8, m: 0 };
   return { h, m: min };
 }
 
-/** Si hoy ya paso la hora y no hay respaldo de hoy, lo crea al arrancar. */
-async function respaldoPendienteDeHoy(): Promise<void> {
-  try {
-    const { h, m } = horaRespaldo();
-    const ahora = new Date();
-    const programadoHoy = new Date(
-      ahora.getFullYear(),
-      ahora.getMonth(),
-      ahora.getDate(),
+function conHora(fecha: Date, h: number, m: number): Date {
+  return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate(), h, m, 0, 0);
+}
+
+/**
+ * Momento del proximo respaldo automatico.
+ * Se cuenta desde el ultimo respaldo: su fecha + BACKUP_DIAS dias a la hora
+ * configurada. Si el servidor estuvo apagado varios dias, salta al siguiente
+ * turno que quede en el futuro (no crea varios respaldos de golpe).
+ */
+export function proximoRespaldo(ahora = new Date()): Date {
+  const { h, m } = horaRespaldo();
+  const ultimo = listarRespaldos()[0];
+
+  if (!ultimo) {
+    const hoy = conHora(ahora, h, m);
+    if (hoy.getTime() > ahora.getTime()) return hoy;
+    const manana = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + 1, h, m, 0, 0);
+    return manana;
+  }
+
+  const base = new Date(ultimo.creado_en);
+  let objetivo = new Date(base.getFullYear(), base.getMonth(), base.getDate() + env.backupDias, h, m, 0, 0);
+  while (objetivo.getTime() <= ahora.getTime()) {
+    objetivo = new Date(
+      objetivo.getFullYear(),
+      objetivo.getMonth(),
+      objetivo.getDate() + env.backupDias,
       h,
       m,
       0,
       0
     );
-    if (ahora.getTime() < programadoHoy.getTime()) return;
+  }
+  return objetivo;
+}
 
-    const hoy = fechaLocal(ahora);
-    const yaHay = listarRespaldos().some((r) => fechaDeNombre(r.nombre) === hoy);
-    if (yaHay) return;
+/** true si no hay respaldos o si ya paso la fecha en que tocaba el siguiente. */
+function respaldoVencido(ahora = new Date()): boolean {
+  const ultimo = listarRespaldos()[0];
+  if (!ultimo) return true;
+
+  const { h, m } = horaRespaldo();
+  const base = new Date(ultimo.creado_en);
+  const vence = new Date(base.getFullYear(), base.getMonth(), base.getDate() + env.backupDias, h, m, 0, 0);
+  return ahora.getTime() >= vence.getTime();
+}
+
+/**
+ * Al arrancar el servidor: si no hay respaldos o el ultimo ya vencio, crea uno.
+ * Cubre los dias en que la panaderia estuvo cerrada o el equipo apagado.
+ */
+async function respaldoPendiente(): Promise<void> {
+  try {
+    if (!respaldoVencido()) return;
 
     const r = await crearRespaldo(null);
-    console.log(`[RESPALDO] Creado al iniciar el servidor (faltaba el de hoy): ${r.nombre}`);
+    console.log(`[RESPALDO] Creado al iniciar el servidor (estaba vencido): ${r.nombre}`);
   } catch (err: any) {
     console.error(`[RESPALDO] No se pudo crear el respaldo pendiente: ${err?.message || err}`);
   }
 }
 
 function programarSiguiente(): void {
-  const { h, m } = horaRespaldo();
-  const ahora = new Date();
-  const objetivo = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), h, m, 0, 0);
-  if (objetivo.getTime() <= ahora.getTime()) {
-    objetivo.setDate(objetivo.getDate() + 1);
-  }
-
-  const espera = objetivo.getTime() - ahora.getTime();
+  const espera = Math.max(1000, proximoRespaldo().getTime() - Date.now());
   const temporizador = setTimeout(async () => {
     try {
       const r = await crearRespaldo(null);
       console.log(`[RESPALDO] Automatico creado: ${r.nombre}`);
+      programarSiguiente();
     } catch (err: any) {
       console.error(`[RESPALDO] Fallo el respaldo automatico: ${err?.message || err}`);
-    } finally {
-      programarSiguiente();
+      // Reintenta en 15 minutos para no insistir en bucle si el disco falla.
+      const reintento = setTimeout(programarSiguiente, 15 * 60 * 1000);
+      reintento.unref?.();
     }
   }, espera);
 
@@ -252,8 +277,8 @@ function programarSiguiente(): void {
 }
 
 /**
- * Arranca el respaldo diario mientras el servidor este encendido.
- * Se controla con BACKUP_AUTO=1 (activo) / 0 (desactivado) y BACKUP_HORA.
+ * Arranca el respaldo automatico mientras el servidor este encendido.
+ * Se controla con BACKUP_AUTO=1 (activo) / 0 (desactivado), BACKUP_DIAS y BACKUP_HORA.
  */
 export function iniciarRespaldoAutomatico(): void {
   if (!env.backupAuto) {
@@ -265,12 +290,12 @@ export function iniciarRespaldoAutomatico(): void {
   const hh = String(h).padStart(2, '0');
   const mm = String(m).padStart(2, '0');
   console.log(
-    `[RESPALDO] Automatico diario a las ${hh}:${mm} | carpeta: ${carpetaRespaldos()} | retencion: ${Math.max(1, Math.floor(env.backupRetention))}`
+    `[RESPALDO] Automatico cada ${env.backupDias} dia(s) a las ${hh}:${mm} | carpeta: ${carpetaRespaldos()} | retencion: ${Math.max(1, Math.floor(env.backupRetention))}`
   );
 
   // Revision de "respaldo pendiente" un minuto despues de arrancar.
   const revision = setTimeout(() => {
-    void respaldoPendienteDeHoy();
+    void respaldoPendiente();
   }, 60_000);
   revision.unref?.();
 

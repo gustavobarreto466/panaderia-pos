@@ -38,6 +38,8 @@ interface EstadoRespaldos {
   retencion: number;
   automatico: boolean;
   hora: string;
+  dias: number;
+  proximo: string | null;
   ultimo: Respaldo | null;
   horas_sin_respaldo: number | null;
   respaldos: Respaldo[];
@@ -55,11 +57,26 @@ function fechaLegible(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('es-VE');
 }
 
+function horaLegible(hora: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((hora || '').trim());
+  if (!m) return hora;
+  const h = Number(m[1]);
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m[2]} ${h < 12 ? 'a.m.' : 'p.m.'}`;
+}
+
+function tiempoDesde(horas: number | null): string {
+  if (horas === null) return 'SIN DATO';
+  if (horas < 1) return 'ULTIMO HACE MENOS DE 1 H';
+  if (horas < 48) return `ULTIMO HACE ${Math.round(horas)} H`;
+  return `ULTIMO HACE ${Math.round(horas / 24)} DIAS`;
+}
+
 function alertaRespaldo(estado: EstadoRespaldos | null): 'ok' | 'warn' | 'danger' {
   if (!estado?.ultimo) return 'danger';
   const horas = estado.horas_sin_respaldo ?? 999;
-  if (horas <= 24) return 'ok';
-  if (horas <= 48) return 'warn';
+  if (horas <= 72) return 'ok';
+  if (horas <= 120) return 'warn';
   return 'danger';
 }
 
@@ -616,17 +633,40 @@ export default function Configuracion() {
                   <span>Carpeta de respaldos en el servidor</span>
                   <input value={respaldos.carpeta} readOnly />
                 </label>
-                <label className="field">
-                  <span>Respaldo automatico</span>
-                  <input
-                    value={respaldos.automatico ? `Diario a las ${respaldos.hora}` : 'Desactivado'}
-                    readOnly
-                  />
-                </label>
-                <label className="field">
-                  <span>Respaldos que se conservan</span>
-                  <input value={String(respaldos.retencion)} readOnly />
-                </label>
+              </div>
+            )}
+
+            {respaldos && (
+              <div
+                style={{
+                  marginTop: 18,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: respaldos.automatico ? 'var(--success-soft)' : 'var(--danger-soft)',
+                  border: `1px solid ${respaldos.automatico ? 'var(--success)' : 'var(--danger)'}`,
+                  fontSize: 13,
+                  lineHeight: 1.6,
+                }}
+              >
+                {respaldos.automatico ? (
+                  <>
+                    <strong>RESPALDO AUTOMATICO ACTIVO.</strong> El sistema guarda una copia de
+                    seguridad{' '}
+                    {respaldos.dias === 1 ? 'todos los dias' : `cada ${respaldos.dias} dias`} a las{' '}
+                    {horaLegible(respaldos.hora)}, sin detener las ventas ni pedirle nada al cajero.
+                    {respaldos.proximo && (
+                      <>
+                        {' '}
+                        Proximo respaldo: <strong>{fechaLegible(respaldos.proximo)}</strong>.
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <strong>RESPALDO AUTOMATICO DESACTIVADO.</strong> Conviene activarlo o usar
+                    "RESPALDAR AHORA" seguido.
+                  </>
+                )}
               </div>
             )}
 
@@ -642,9 +682,7 @@ export default function Configuracion() {
               <h2>RESPALDOS DISPONIBLES</h2>
               {respaldos?.ultimo && (
                 <Badge tipo={alertaRespaldo(respaldos)}>
-                  {respaldos.horas_sin_respaldo !== null
-                    ? `ULTIMO HACE ${respaldos.horas_sin_respaldo} H`
-                    : 'SIN DATO'}
+                  {tiempoDesde(respaldos.horas_sin_respaldo)}
                 </Badge>
               )}
             </div>
