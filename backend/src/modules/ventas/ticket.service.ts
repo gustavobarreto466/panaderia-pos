@@ -2,6 +2,7 @@ import net from 'net';
 import { datosTicket } from './ventas.service';
 import { getConfig } from '../moneda/moneda.service';
 import { fechaLegible } from '../../utils/fechas';
+import { LOGO_DATA_URI, comandoLogoEscPos } from './logo-ticket';
 
 /**
  * GENERACION DE TICKETS DE VENTA
@@ -102,6 +103,7 @@ export function ticketHTML(ventaId: number, opciones: TicketOpciones = {}): stri
     color: #000;
   }
   h1 { text-align: center; font-size: ${tamFuente + 3}px; margin: 0 0 2px; text-transform: uppercase; }
+  .logo { display: block; margin: 0 auto 2mm; width: ${ancho === '58' ? 24 : 30}mm; height: auto; }
   .centrado { text-align: center; }
   .sep { border-top: 1px dashed #000; margin: 4px 0; }
   table { width: 100%; border-collapse: collapse; }
@@ -125,6 +127,7 @@ export function ticketHTML(ventaId: number, opciones: TicketOpciones = {}): stri
     <button onclick="window.close()">CERRAR</button>
   </div>
 
+  <img class="logo" src="${LOGO_DATA_URI}" alt="Logo ${escapar(negocio?.nombre || 'Panaderia')}">
   <h1>${escapar(negocio?.nombre || 'Panaderia')}</h1>
   ${negocio?.rif ? `<div class="centrado nota">RIF: ${escapar(negocio.rif)}</div>` : ''}
   ${negocio?.direccion ? `<div class="centrado nota">${escapar(negocio.direccion)}</div>` : ''}
@@ -187,6 +190,8 @@ export function ticketEscPos(ventaId: number, opciones: TicketOpciones = {}): Bu
 
   // ESC @  -> reset
   cmd([0x1b, 0x40]);
+  // Logo de la panaderia (mapa de bits 1 bit, comando GS v 0)
+  out.push(comandoLogoEscPos(ancho));
   // ESC a 1 -> centrado
   cmd([0x1b, 0x61, 0x01]);
   // En 58 mm el titulo va solo a doble alto para no cortar el nombre del negocio
