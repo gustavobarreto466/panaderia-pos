@@ -67,7 +67,7 @@ function fechaBonita(iso: string): string {
  * El ancho define el @page size: 58mm (48mm utiles) u 80mm (72mm utiles).
  */
 export function ticketHTML(ventaId: number, opciones: TicketOpciones = {}): string {
-  const { venta, detalle, cajero } = datosTicket(ventaId);
+  const { venta, detalle } = datosTicket(ventaId);
   const ancho = opciones.ancho ?? (getConfig('TICKET_ANCHO', '58') as '58' | '80');
   const negocio = opciones.negocio ?? datosNegocio();
   const imprimirIva = opciones.imprimirIva ?? getConfig('TICKET_MOSTRAR_IVA', '1') === '1';
@@ -147,9 +147,10 @@ export function ticketHTML(ventaId: number, opciones: TicketOpciones = {}): stri
 
   <table>
     <tr><td>Factura</td><td class="num">#${facturaId}</td></tr>
-    <tr><td>Ticket</td><td class="num">${escapar(venta.numero)}</td></tr>
     <tr><td>Fecha</td><td class="num">${fechaBonita(venta.fecha)}</td></tr>
-    <tr><td>Cajero</td><td class="num">${escapar(cajero)}</td></tr>
+  </table>
+
+  <table style="margin-top:3mm">
     <tr><td>Cliente</td><td class="num cli">${escapar(venta.cliente || 'P/consumidor')}</td></tr>
     ${venta.documento ? `<tr><td>Cedula</td><td class="num">${escapar(venta.documento)}</td></tr>` : ''}
   </table>
@@ -187,7 +188,7 @@ function escapar(s: string): string {
  * El ancho define los bytes por linea: 32 (58mm) o 48 (80mm).
  */
 export function ticketEscPos(ventaId: number, opciones: TicketOpciones = {}): Buffer {
-  const { venta, detalle, cajero } = datosTicket(ventaId);
+  const { venta, detalle } = datosTicket(ventaId);
   const ancho = opciones.ancho ?? (getConfig('TICKET_ANCHO', '58') as '58' | '80');
   const negocio = opciones.negocio ?? datosNegocio();
   const cols = ancho === '58' ? 32 : 48;
@@ -225,9 +226,8 @@ export function ticketEscPos(ventaId: number, opciones: TicketOpciones = {}): Bu
   linea('-'.repeat(cols));
 
   dosColumnas('FACTURA', '#' + facturaId);
-  dosColumnas('TICKET', venta.numero);
   dosColumnas('FECHA', fechaBonita(venta.fecha));
-  dosColumnas('CAJERO', cajero);
+  linea('');
   dosColumnas('CLIENTE', venta.cliente || 'P/consumidor');
   if (venta.documento) dosColumnas('CEDULA', venta.documento);
   linea('-'.repeat(cols));
