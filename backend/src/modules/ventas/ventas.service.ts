@@ -12,7 +12,7 @@ import {
 import { DetalleVenta, LineaVentaInput, Pago, PagoInput, Venta, VentaInput } from '../../types';
 import { r2, r4 } from '../../utils/decimal';
 import { badRequest, conflicto, noEncontrado } from '../../utils/http';
-import { ahoraUtc } from '../../utils/fechas';
+import { ahoraUtc, utcALocal } from '../../utils/fechas';
 
 /**
  * Servicio de VENTAS (punto de venta).
@@ -346,7 +346,12 @@ export function obtenerVentaCompleta(id: number): VentaCreada {
   if (!venta) throw noEncontrado(`Venta ${id} no encontrada`);
   const detalle = db.prepare('SELECT * FROM detalle_ventas WHERE venta_id = ?').all(id) as DetalleVenta[];
   const pagos = db.prepare('SELECT * FROM pagos_venta WHERE venta_id = ?').all(id) as Pago[];
-  return { venta: conFacturaId(venta), detalle, pagos };
+  const conId = conFacturaId(venta);
+  return {
+    venta: { ...conId, fecha_local: utcALocal(conId.fecha) },
+    detalle,
+    pagos,
+  };
 }
 
 /** Lista de ventas con filtros (historial de transacciones). */
@@ -410,9 +415,14 @@ export function listarVentas(filtros: {
        ORDER BY v.id DESC
        LIMIT @limite OFFSET @offset`
     )
-    .all({ ...params, limite: filtros.limite ?? 100, offset: filtros.offset ?? 0 });
+    .all({ ...params, limite: filtros.limite ?? 100, offset: filtros.offset ?? 0 }) as Array<
+    Venta & { cajero?: string; metodos_pago?: string; items?: number }
+  >;
 
-  return { filas, total };
+  return {
+    filas: filas.map((f) => ({ ...f, fecha_local: utcALocal(f.fecha) })),
+    total,
+  };
 }
 
 /**

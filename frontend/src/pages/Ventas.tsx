@@ -105,7 +105,7 @@ export default function Ventas() {
                 <tr key={v.id}>
                   <td><strong>#{v.factura_id ?? Math.max(v.id - 1, 0)}</strong></td>
                   <td>{v.numero}</td>
-                  <td>{v.fecha?.slice(0, 16).replace('T', ' ')}</td>
+                  <td>{(v.fecha_local ?? v.fecha)?.slice(0, 16).replace('T', ' ')}</td>
                   <td>{v.cliente}</td>
                   <td>{v.cajero || '-'}</td>
                   <td>{(v.metodos_pago || '').split(',').join(' + ')}</td>
@@ -169,7 +169,7 @@ export default function Ventas() {
             </div>
 
             <div style={{ marginTop: 16, color: 'var(--text-sub)' }}>
-              Cliente: {detalle.venta.cliente} • Fecha: {detalle.venta.fecha} • Cajero: {detalle.venta.usuario_id}
+              Cliente: {detalle.venta.cliente} • Fecha: {detalle.venta.fecha_local ?? detalle.venta.fecha} • Cajero: {detalle.venta.usuario_id}
               {detalle.venta.estado === 'anulada' && (
                 <div style={{ marginTop: 8, color: 'var(--danger-text)' }}>
                   Anulada: {detalle.venta.motivo_anulacion}

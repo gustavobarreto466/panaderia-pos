@@ -1,6 +1,7 @@
 import net from 'net';
 import { datosTicket } from './ventas.service';
 import { getConfig } from '../moneda/moneda.service';
+import { fechaLegible } from '../../utils/fechas';
 
 /**
  * GENERACION DE TICKETS DE VENTA
@@ -45,21 +46,6 @@ function fmt(n: number, decimales = 2): string {
     .toFixed(decimales)
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.')
     .replace('.', ',');
-}
-
-function fechaBonita(iso: string): string {
-  if (!iso) return '';
-  const d = new Date(iso.replace(' ', 'T'));
-  if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat('es-VE', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).format(d);
 }
 
 /**
@@ -147,7 +133,7 @@ export function ticketHTML(ventaId: number, opciones: TicketOpciones = {}): stri
 
   <table>
     <tr><td>Factura</td><td class="num">#${facturaId}</td></tr>
-    <tr><td>Fecha</td><td class="num">${fechaBonita(venta.fecha)}</td></tr>
+    <tr><td>Fecha</td><td class="num">${fechaLegible(venta.fecha, true)}</td></tr>
   </table>
   <div class="sep"></div>
 
@@ -227,7 +213,7 @@ export function ticketEscPos(ventaId: number, opciones: TicketOpciones = {}): Bu
   linea('-'.repeat(cols));
 
   dosColumnas('FACTURA', '#' + facturaId);
-  dosColumnas('FECHA', fechaBonita(venta.fecha));
+  dosColumnas('FECHA', fechaLegible(venta.fecha, true));
   linea('-'.repeat(cols));
   dosColumnas('CLIENTE', venta.cliente || 'P/consumidor');
   if (venta.documento) dosColumnas('CEDULA', venta.documento);

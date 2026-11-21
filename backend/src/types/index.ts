@@ -155,6 +155,8 @@ export interface Venta {
   cliente: string;
   documento: string | null;
   fecha: string;
+  /** Misma marca que `fecha`, ya convertida a la zona horaria del negocio. */
+  fecha_local?: string;
   subtotal_usd: number;
   descuento_usd: number;
   impuesto_usd: number;
