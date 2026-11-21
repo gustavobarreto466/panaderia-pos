@@ -149,8 +149,9 @@ export function ticketHTML(ventaId: number, opciones: TicketOpciones = {}): stri
     <tr><td>Factura</td><td class="num">#${facturaId}</td></tr>
     <tr><td>Fecha</td><td class="num">${fechaBonita(venta.fecha)}</td></tr>
   </table>
+  <div class="sep"></div>
 
-  <table style="margin-top:3mm">
+  <table>
     <tr><td>Cliente</td><td class="num cli">${escapar(venta.cliente || 'P/consumidor')}</td></tr>
     ${venta.documento ? `<tr><td>Cedula</td><td class="num">${escapar(venta.documento)}</td></tr>` : ''}
   </table>
@@ -160,7 +161,7 @@ export function ticketHTML(ventaId: number, opciones: TicketOpciones = {}): stri
   <div class="sep"></div>
 
   <table>
-    <tr><td>Items</td><td class="num">${detalle.length}</td></tr>
+    <tr><td>Productos</td><td class="num">${detalle.length}</td></tr>
     <tr><td>Subtotal</td><td class="num">${fmt(venta.subtotal_ves)}</td></tr>
     ${venta.descuento_ves ? `<tr><td>Descuento</td><td class="num">- ${fmt(venta.descuento_ves)}</td></tr>` : ''}
     ${imprimirIva ? `<tr><td>IVA (${fmt((venta.impuesto_usd / Math.max(venta.subtotal_usd - venta.descuento_usd, 0.0001)) * 100, 0)}%)</td><td class="num">${fmt(venta.impuesto_ves)}</td></tr>` : ''}
@@ -227,7 +228,7 @@ export function ticketEscPos(ventaId: number, opciones: TicketOpciones = {}): Bu
 
   dosColumnas('FACTURA', '#' + facturaId);
   dosColumnas('FECHA', fechaBonita(venta.fecha));
-  linea('');
+  linea('-'.repeat(cols));
   dosColumnas('CLIENTE', venta.cliente || 'P/consumidor');
   if (venta.documento) dosColumnas('CEDULA', venta.documento);
   linea('-'.repeat(cols));
@@ -242,7 +243,7 @@ export function ticketEscPos(ventaId: number, opciones: TicketOpciones = {}): Bu
   }
   linea('-'.repeat(cols));
 
-  dosColumnas('ITEMS', String(detalle.length));
+  dosColumnas('PRODUCTOS', String(detalle.length));
   dosColumnas('SUBTOTAL', fmt(venta.subtotal_ves));
   if (venta.descuento_ves) dosColumnas('DESCUENTO', '- ' + fmt(venta.descuento_ves));
   dosColumnas('IVA', fmt(venta.impuesto_ves));
