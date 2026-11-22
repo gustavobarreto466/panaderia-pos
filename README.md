@@ -181,6 +181,7 @@ Pasos detallados (IP fija, firewall, arranque automático, respaldos) en **[docs
 | [docs/06-api.md](docs/06-api.md) | Endpoints REST y ejemplos con `curl` |
 | [docs/07-app-movil.md](docs/07-app-movil.md) | App Expo para tablet/celular |
 | [docs/08-puesta-en-marcha-panaderia.md](docs/08-puesta-en-marcha-panaderia.md) | Guía rápida para dejar el sistema funcionando en la panadería |
+| [docs/09-demo-vercel.md](docs/09-demo-vercel.md) | Demo pública del frontend en Vercel con datos de ejemplo (`VITE_DEMO=1`) |
 
 ---
 
