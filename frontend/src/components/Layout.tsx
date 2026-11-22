@@ -2,7 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useMoneda } from '../context/MonedaContext';
 import ThemeToggle from './ThemeToggle';
-import './layout.css';
+import './Layout.css';
 
 export default function Layout() {
   const { usuario, logout } = useAuth();
